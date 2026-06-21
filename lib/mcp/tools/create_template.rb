@@ -33,54 +33,28 @@ module Mcp
 
       module_function
 
-      # rubocop:disable Metrics/AbcSize, Metrics/MethodLength
       def call(arguments, current_user, current_ability)
         current_ability.authorize!(:create, Template.new(account_id: current_user.account_id, author: current_user))
 
-        account = current_user.account
+        template =
+          if arguments['url'].present?
+            Mcp::BuildTemplate.call(user: current_user, name: arguments['name'], url: arguments['url'])
+          else
+            account = current_user.account
 
-        template = Template.new(
-          account:,
-          author: current_user,
-          folder: account.default_template_folder,
-          source: :mcp,
-          name: arguments['name'].to_s.presence || 'New Template',
-          fields: [],
-          schema: []
-        )
-
-        if arguments['url'].present?
-          tempfile = Tempfile.new
-          tempfile.binmode
-          tempfile.write(DownloadUtils.call(arguments['url'], validate: true).body)
-          tempfile.rewind
-
-          filename = File.basename(URI.decode_www_form_component(arguments['url']))
-
-          file = ActionDispatch::Http::UploadedFile.new(
-            tempfile:,
-            filename:,
-            type: Marcel::MimeType.for(tempfile)
-          )
-
-          template.name = arguments['name'].presence || File.basename(filename, '.*')
-          template.save!
-
-          documents, = Templates::CreateAttachments.call(template, { files: [file] }, extract_fields: true)
-          schema = documents.map { |doc| { attachment_uuid: doc.uuid, name: doc.filename.base } }
-
-          if template.fields.blank?
-            template.fields = Templates::ProcessDocument.normalize_attachment_fields(template, documents)
+            Template.create!(
+              account:,
+              author: current_user,
+              folder: account.default_template_folder,
+              source: :mcp,
+              name: arguments['name'].to_s.presence || 'New Template',
+              fields: [],
+              schema: []
+            ).tap do |t|
+              WebhookUrls.enqueue_events(t, 'template.created')
+              SearchEntries.enqueue_reindex(t)
+            end
           end
-
-          template.update!(schema:)
-        else
-          template.save!
-        end
-
-        WebhookUrls.enqueue_events(template, 'template.created')
-
-        SearchEntries.enqueue_reindex(template)
 
         {
           content: [
@@ -96,7 +70,6 @@ module Mcp
           ]
         }
       end
-      # rubocop:enable Metrics/AbcSize, Metrics/MethodLength
     end
   end
 end
