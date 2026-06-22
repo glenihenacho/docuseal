@@ -157,13 +157,17 @@ module Mcp
           current_ability.authorize!(:create,
                                      Template.new(account_id: current_user.account_id, author: current_user))
 
-          return Mcp::BuildTemplate.call(
-            user: current_user,
-            name: arguments['name'],
-            url: arguments['document_url'],
-            base64: arguments['document_base64'],
-            filename: arguments['filename']
-          )
+          begin
+            return Mcp::BuildTemplate.call(
+              user: current_user,
+              name: arguments['name'],
+              url: arguments['document_url'],
+              base64: arguments['document_base64'],
+              filename: arguments['filename']
+            )
+          rescue StandardError => e
+            return { content: [{ type: 'text', text: "Failed to process document: #{e.message}" }], isError: true }
+          end
         end
 
         { content: [{ type: 'text', text: 'Provide a template_id, document_url, or document_base64' }],
@@ -188,7 +192,7 @@ module Mcp
 
           provided_names = provided.map { |f| f['name'].to_s.downcase }
 
-          role = attrs['role'].presence || single_role
+          role = (attrs['role'].presence || single_role).to_s.downcase
 
           date_defaults = date_fields_by_role[role].to_a.filter_map do |field_name|
             next if provided_names.include?(field_name.to_s.downcase)
@@ -213,7 +217,7 @@ module Mcp
 
           role = submitters_index[field['submitter_uuid']]&.dig('name')
 
-          acc[role] << field['name']
+          acc[role.to_s.downcase] << field['name']
         end
       end
 
