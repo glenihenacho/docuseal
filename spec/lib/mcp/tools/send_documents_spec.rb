@@ -95,6 +95,8 @@ describe Mcp::Tools::SendDocuments do
       end
 
       it 'builds a template from the uploaded document' do
+        # The sample fixture has no form fields, so no submission is created;
+        # this asserts the document upload + template-build path specifically.
         expect do
           described_class.call(
             { 'document_base64' => file_base64,

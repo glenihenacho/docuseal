@@ -49,7 +49,7 @@ module Mcp
       resolved_filename =
         if url.present?
           tempfile.write(DownloadUtils.call(url, validate: true).body)
-          filename.presence || File.basename(URI.decode_www_form_component(url))
+          filename.presence || File.basename(URI.decode_www_form_component(URI.parse(url).path))
         else
           tempfile.write(Base64.decode64(base64.to_s))
           filename.presence || 'document.pdf'
